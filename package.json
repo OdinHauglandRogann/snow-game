@@ -1,7 +1,6 @@
 {
   "name": "snow-game",
   "version": "1.0.0",
-  "description": "",
   "description": "A Three.js studio viewer for a Norwegian 6×6 winter-maintenance truck.",
   "scripts": {
     "dev": "vite --host 0.0.0.0",

@@ -20,18 +20,40 @@ function roughnessTexture(base = 205, variation = 38) {
   return texture;
 }
 
+function detailNormalTexture(intensity = 9) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(128, 128);
+  for (let i = 0; i < image.data.length; i += 4) {
+    image.data[i] = 128 + (Math.random() - 0.5) * intensity;
+    image.data[i + 1] = 128 + (Math.random() - 0.5) * intensity;
+    image.data[i + 2] = 250;
+    image.data[i + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(3, 3);
+  texture.colorSpace = THREE.NoColorSpace;
+  return texture;
+}
+
 function material(color, roughness, metalness = 0, options = {}) {
-  return new THREE.MeshStandardMaterial({
+  const settings = {
     color,
     roughness,
     metalness,
-    roughnessMap: options.roughnessMap,
-    map: options.map,
     side: options.side ?? THREE.FrontSide,
     transparent: options.transparent ?? false,
     opacity: options.opacity ?? 1,
     envMapIntensity: options.envMapIntensity ?? 1,
-  });
+  };
+  if (options.roughnessMap) settings.roughnessMap = options.roughnessMap;
+  if (options.normalMap) settings.normalMap = options.normalMap;
+  if (options.emissive) settings.emissive = options.emissive;
+  if (options.emissiveIntensity) settings.emissiveIntensity = options.emissiveIntensity;
+  return new THREE.MeshPhysicalMaterial(settings);
 }
 
 function addMesh(parent, geometry, mat, name) {
@@ -102,7 +124,7 @@ function makeCabShape() {
 }
 
 function sidePolygon(points, side, name, parent, mat) {
-  const mapped = points.map(([z, y]) => [side * 1.127, y, z]);
+  const mapped = points.map(([z, y]) => [side * 1.17, y, z]);
   const object = polygon(parent, name, side < 0 ? mapped.reverse() : mapped, mat);
   object.material.side = THREE.DoubleSide;
   return object;
@@ -114,20 +136,21 @@ function buildCab(parent, mats) {
   addMesh(cab, makeCabShape(), mats.paint, 'Pressed cab shell');
   parent.add(cab);
 
-  const windshield = material('#172630', 0.13, 0.17, {
+  const windshield = material('#000305', 0.48, 0, {
     transparent: true,
-    opacity: 0.83,
+    opacity: 0.92,
     side: THREE.DoubleSide,
+    envMapIntensity: 0.04,
   });
-  windshield.clearcoat = 0.8;
-  windshield.clearcoatRoughness = 0.12;
+  windshield.clearcoat = 0.08;
+  windshield.clearcoatRoughness = 0.35;
   polygon(cab, 'Laminated panoramic windscreen', [
-    [-0.91, 2.24, 1.38], [0.91, 2.24, 1.38],
-    [0.73, 3.29, 1.04], [-0.73, 3.29, 1.04],
+    [-0.91, 2.44, 1.70], [0.91, 2.44, 1.70],
+    [0.73, 3.24, 1.45], [-0.73, 3.24, 1.45],
   ], windshield);
   polygon(cab, 'Rear cab window', [
-    [-0.73, 2.52, -0.999], [0.73, 2.52, -0.999],
-    [0.73, 3.24, -0.999], [-0.73, 3.24, -0.999],
+    [-0.73, 2.52, -1.08], [0.73, 2.52, -1.08],
+    [0.73, 3.24, -1.08], [-0.73, 3.24, -1.08],
   ], windshield);
 
   for (const side of [-1, 1]) {
@@ -138,8 +161,8 @@ function buildCab(parent, mats) {
       [0.20, 2.55], [0.20, 3.27], [0.74, 3.23], [0.74, 2.55],
     ], side, 'Tinted rear quarter glass', cab, windshield);
 
-    cylinderBetween(cab, 'Window dividing pillar', [side * 1.136, 2.52, 0.16],
-      [side * 1.136, 3.31, 0.16], 0.025, mats.trim);
+    cylinderBetween(cab, 'Window dividing pillar', [side * 1.18, 2.52, 0.16],
+      [side * 1.18, 3.31, 0.16], 0.025, mats.trim);
     sidePolygon([
       [-0.73, 1.91], [0.73, 1.91], [0.73, 2.00], [-0.73, 2.00],
     ], side, 'Cab door lower seam', cab, mats.trimDark);
@@ -150,10 +173,10 @@ function buildCab(parent, mats) {
       [-0.66, 2.52], [-0.63, 2.52], [-0.63, 3.19], [-0.66, 3.19],
     ], side, 'Door window seal', cab, mats.rubber);
 
-    box(cab, 'Cab access step', [0.22, 0.09, 0.53], [side * 1.11, 1.72, 0.32], mats.metal);
-    box(cab, 'Lower access step', [0.25, 0.08, 0.38], [side * 1.12, 1.48, 0.27], mats.metal);
-    cylinderBetween(cab, 'Grab rail', [side * 1.19, 1.8, 0.03],
-      [side * 1.19, 2.42, 0.03], 0.022, mats.chrome);
+    box(cab, 'Cab access step', [0.22, 0.09, 0.53], [side * 1.20, 1.72, 0.32], mats.metal);
+    box(cab, 'Lower access step', [0.25, 0.08, 0.38], [side * 1.21, 1.48, 0.27], mats.metal);
+    cylinderBetween(cab, 'Grab rail', [side * 1.21, 1.8, 0.03],
+      [side * 1.21, 2.42, 0.03], 0.022, mats.chrome);
 
     // Two-piece, swept mirror arms and aerodynamic mirror housings.
     cylinderBetween(cab, 'Mirror upper arm', [side * 1.08, 3.04, 0.67],
@@ -166,15 +189,14 @@ function buildCab(parent, mats) {
       [side * 1.44, 2.81, 0.95], mats.trimDark);
 
     // Long, pressed wheel arch flares over both front and tandem rear arches.
-    for (const axleZ of [1.30, -0.91, -2.05]) {
+    for (const axleZ of [1.30]) {
       const arch = new THREE.Mesh(
         new THREE.TorusGeometry(0.68, 0.075, 8, 36, Math.PI),
         mats.paint,
       );
       arch.name = 'Pressed wheel-arch flare';
-      arch.rotation.z = Math.PI;
-      arch.rotation.y = side < 0 ? Math.PI : 0;
-      arch.position.set(side * 1.12, 0.69, axleZ);
+      arch.rotation.y = Math.PI / 2;
+      arch.position.set(side * 1.15, 0.69, axleZ);
       arch.castShadow = true;
       arch.receiveShadow = true;
       cab.add(arch);
@@ -182,15 +204,15 @@ function buildCab(parent, mats) {
 
     const sideMarker = addMesh(cab, new THREE.BoxGeometry(0.025, 0.08, 0.19),
       mats.amberLens, 'Side indicator repeater');
-    sideMarker.position.set(side * 1.137, 1.97, 0.78);
+    sideMarker.position.set(side * 1.18, 1.97, 0.78);
   }
 
   // Sloped windscreen surround, two articulate wipers, and rain channels.
   for (const side of [-1, 1]) {
-    cylinderBetween(cab, 'Windscreen wiper arm', [side * 0.13, 2.16, 1.405],
-      [side * 0.77, 2.19, 1.37], 0.014, mats.rubber);
-    cylinderBetween(cab, 'Windscreen wiper blade', [side * 0.77, 2.19, 1.37],
-      [side * 0.86, 2.23, 1.36], 0.022, mats.trimDark);
+    cylinderBetween(cab, 'Windscreen wiper arm', [side * 0.13, 2.43, 1.56],
+      [side * 0.77, 2.47, 1.36], 0.014, mats.rubber);
+    cylinderBetween(cab, 'Windscreen wiper blade', [side * 0.77, 2.47, 1.36],
+      [side * 0.86, 2.51, 1.35], 0.022, mats.trimDark);
   }
 
   // Interior fitted behind the glazing.
@@ -271,8 +293,6 @@ function buildWheel(parent, x, z, axleIndex, mats) {
     new THREE.Vector2(0.455, 0.215), new THREE.Vector2(0.365, 0.215),
   ];
   const tire = addMesh(spin, new THREE.LatheGeometry(tireProfile, 48), mats.tire, 'Deep-tread winter tyre');
-  tire.rotation.x = Math.PI / 2;
-  tire.rotation.x = 0;
 
   // Sculpted circumferential grooves provide a legible winter tread silhouette.
   const tread = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.068, 0.075), mats.tread, 36 * 3);
@@ -312,14 +332,22 @@ function buildWheel(parent, x, z, axleIndex, mats) {
   ring.position.x = outerX;
   wheelPivot.add(ring);
 
+  const studs = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.021, 0.021, 0.036, 8),
+    mats.metal,
+    10,
+  );
+  studs.name = 'Wheel stud set';
+  studs.castShadow = true;
   for (let i = 0; i < 10; i += 1) {
     const angle = (i / 10) * TAU;
-    const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.036, 8), mats.metal);
-    stud.name = 'Wheel stud';
+    const stud = new THREE.Object3D();
     stud.rotation.z = Math.PI / 2;
     stud.position.set(outerX, Math.sin(angle) * 0.205, Math.cos(angle) * 0.205);
-    wheelPivot.add(stud);
+    stud.updateMatrix();
+    studs.setMatrixAt(i, stud.matrix);
   }
+  wheelPivot.add(studs);
   return wheelPivot;
 }
 
@@ -368,18 +396,18 @@ function buildPlough(parent, mats) {
   addMesh(plough, backGeometry, mats.ploughBack, 'Mouldboard reinforced backing');
 
   // Edge cutting strip and a top reinforcing tube follow the blade's horizontal curve.
-  for (let i = 0; i < segments; i += 1) {
-    const u0 = i / segments;
-    const u1 = (i + 1) / segments;
-    const x0 = (u0 - 0.5) * bladeWidth;
-    const x1 = (u1 - 0.5) * bladeWidth;
-    const z0 = 0.38 * (1 - (x0 / half) ** 2);
-    const z1 = 0.38 * (1 - (x1 / half) ** 2);
-    cylinderBetween(plough, 'Replaceable hardened cutting edge', [x0, 0.11, 0.38 + z0],
-      [x1, 0.11, 0.38 + z1], 0.035, mats.wear, 0.035, 8);
-    cylinderBetween(plough, 'Mouldboard top stiffener', [x0, 1.18, 0.46 + z0],
-      [x1, 1.18, 0.46 + z1], 0.045, mats.metal, 0.045, 10);
-  }
+  const edgeCurve = new THREE.CatmullRomCurve3(Array.from({ length: segments + 1 }, (_, i) => {
+    const x = (i / segments - 0.5) * bladeWidth;
+    return new THREE.Vector3(x, 0.11, 0.76 - 0.38 * (x / half) ** 2);
+  }));
+  const topCurve = new THREE.CatmullRomCurve3(Array.from({ length: segments + 1 }, (_, i) => {
+    const x = (i / segments - 0.5) * bladeWidth;
+    return new THREE.Vector3(x, 1.18, 0.84 - 0.38 * (x / half) ** 2);
+  }));
+  addMesh(plough, new THREE.TubeGeometry(edgeCurve, 64, 0.035, 8, false),
+    mats.wear, 'Replaceable hardened cutting edge');
+  addMesh(plough, new THREE.TubeGeometry(topCurve, 64, 0.045, 10, false),
+    mats.metal, 'Mouldboard top stiffener');
 
   // Structural ribs, A-frame, pivot pins, lift rams and angle cylinders.
   for (const x of [-1.25, -0.65, 0, 0.65, 1.25]) {
@@ -417,11 +445,17 @@ function buildPlough(parent, mats) {
 
 export function buildTruck() {
   const mats = {
-    paint: material('#c87320', 0.28, 0.72, { roughnessMap: roughnessTexture(82, 26) }),
+    paint: material('#c87320', 0.28, 0.72, {
+      roughnessMap: roughnessTexture(82, 26),
+      normalMap: detailNormalTexture(5),
+    }),
     trim: material('#252d32', 0.4, 0.26),
     trimDark: material('#11181c', 0.52, 0.18),
     rubber: material('#101316', 0.82),
-    tire: material('#171a1c', 0.88),
+    tire: material('#171a1c', 0.88, 0, {
+      roughnessMap: roughnessTexture(225, 22),
+      normalMap: detailNormalTexture(15),
+    }),
     tread: material('#202326', 0.84),
     rim: material('#9da6aa', 0.27, 0.82),
     metal: material('#59636a', 0.4, 0.76),
@@ -432,11 +466,12 @@ export function buildTruck() {
     interior: material('#292f31', 0.6, 0.12),
     screen: material('#243c42', 0.2, 0.35),
     plate: material('#e4e6df', 0.35, 0.05),
-    headlamp: material('#d9e6e8', 0.14, 0.38),
-    whiteLens: material('#eef3e7', 0.15, 0.28),
-    amberLens: material('#e99524', 0.2, 0.25),
-    beacon: material('#e58b1c', 0.18, 0.22),
-    plough: material('#414b51', 0.34, 0.78),
+    headlamp: material('#d9e6e8', 0.14, 0.38, { emissive: '#adbbc0', emissiveIntensity: 0.12 }),
+    whiteLens: material('#eef3e7', 0.15, 0.28, { emissive: '#fff7df', emissiveIntensity: 0.34 }),
+    amberLens: material('#e99524', 0.2, 0.25, { emissive: '#d66c13', emissiveIntensity: 0.18 }),
+    redLens: material('#9e2520', 0.2, 0.18, { emissive: '#8f1009', emissiveIntensity: 0.2 }),
+    beacon: material('#e58b1c', 0.18, 0.22, { emissive: '#db7615', emissiveIntensity: 0.28 }),
+    plough: material('#414b51', 0.34, 0.78, { normalMap: detailNormalTexture(8) }),
     ploughBack: material('#333c41', 0.46, 0.74),
     wear: material('#acb2b1', 0.27, 0.84),
     hydraulic: material('#22292d', 0.3, 0.66),
@@ -479,6 +514,21 @@ export function buildTruck() {
 
   buildCab(truck, mats);
 
+  for (const z of [-0.91, -2.05]) {
+    for (const side of [-1, 1]) {
+      const arch = new THREE.Mesh(
+        new THREE.TorusGeometry(0.68, 0.075, 8, 36, Math.PI),
+        mats.trim,
+      );
+      arch.name = 'Rear axle mudguard arch';
+      arch.rotation.y = Math.PI / 2;
+      arch.position.set(side * 1.15, 0.69, z);
+      arch.castShadow = true;
+      arch.receiveShadow = true;
+      truck.add(arch);
+    }
+  }
+
   // Fuel tank, battery box, exhaust stack, air reservoirs and winter-protected lines.
   for (const side of [-1, 1]) {
     const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 1.12, 32), mats.tank);
@@ -513,8 +563,9 @@ export function buildTruck() {
   box(truck, 'Rear towing crossmember', [2.05, 0.29, 0.24], [0, 1.08, -2.78], mats.chassis);
   box(truck, 'Rear underride protection', [2.25, 0.13, 0.14], [0, 0.69, -2.88], mats.metal);
   for (const side of [-1, 1]) {
-    box(truck, 'Rear LED lamp cluster', [0.16, 0.34, 0.10], [side * 0.94, 1.34, -2.75], mats.trimDark);
-    box(truck, 'Rear brake light', [0.12, 0.11, 0.035], [side * 0.94, 1.42, -2.69], mats.amberLens);
+    box(truck, 'Rear LED lamp cluster', [0.16, 0.34, 0.10], [side * 0.94, 1.34, -2.86], mats.trimDark);
+    box(truck, 'Rear brake light', [0.12, 0.11, 0.035], [side * 0.94, 1.42, -2.92], mats.redLens);
+    box(truck, 'Rear indicator light', [0.12, 0.08, 0.035], [side * 0.94, 1.28, -2.92], mats.amberLens);
     box(truck, 'Rear mud flap', [0.44, 0.65, 0.045], [side * 1.10, 0.48, -2.48], mats.rubber);
     box(truck, 'Mudflap retaining rail', [0.48, 0.07, 0.10], [side * 1.10, 0.81, -2.45], mats.metal);
   }

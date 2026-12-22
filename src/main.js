@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildTruck } from './truck.js';
 import './style.css';
 
@@ -14,11 +15,14 @@ camera.position.set(9.4, 6.1, 11.6);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 host.appendChild(renderer.domElement);
+const environment = new THREE.PMREMGenerator(renderer);
+scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture;
+environment.dispose();
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 1.55, 0.35);
@@ -28,9 +32,9 @@ controls.minDistance = 5.2;
 controls.maxDistance = 20;
 controls.maxPolarAngle = Math.PI * 0.49;
 
-scene.add(new THREE.HemisphereLight('#d9e7f2', '#48515a', 1.9));
+scene.add(new THREE.HemisphereLight('#d9e7f2', '#48515a', 1.35));
 
-const key = new THREE.DirectionalLight('#fff0d9', 4.2);
+const key = new THREE.DirectionalLight('#fff0d9', 3.1);
 key.position.set(5, 10, 7);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
@@ -46,7 +50,7 @@ const rim = new THREE.DirectionalLight('#a9c7e2', 2.4);
 rim.position.set(-7, 5, -5);
 scene.add(rim);
 
-const frontFill = new THREE.PointLight('#ffe4b9', 30, 12, 2);
+const frontFill = new THREE.PointLight('#ffe4b9', 18, 12, 2);
 frontFill.position.set(1, 3, 5);
 scene.add(frontFill);
 

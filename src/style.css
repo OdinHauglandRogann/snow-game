@@ -1,7 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
-
 :root {
-  font-family: 'Manrope', sans-serif;
+  font-family: 'Avenir Next', Avenir, 'Segoe UI', sans-serif;
   color: #f3f5f6;
   background: #10171d;
   font-synthesis: none;
@@ -87,7 +85,7 @@ body { background: #10171d; }
   background: #ffffff08;
   border-radius: 3px;
   padding: 9px 12px;
-  font: 500 11px 'Manrope', sans-serif;
+  font: 500 11px 'Avenir Next', Avenir, 'Segoe UI', sans-serif;
   cursor: pointer;
   transition: background .2s, color .2s, border-color .2s;
 }
