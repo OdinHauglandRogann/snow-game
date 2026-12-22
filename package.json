@@ -2,18 +2,13 @@
   "name": "snow-game",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "description": "A Three.js studio viewer for a Norwegian 6×6 winter-maintenance truck.",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0"
   },
-  "repository": {
-    "type": "git",
-    "url": "http://localhost:26831/OdinHauglandRogann/snow-game"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
   "dependencies": {
     "three": "^0.188.0"
   },
