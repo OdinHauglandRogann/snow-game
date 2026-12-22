@@ -149,25 +149,49 @@ function polygon(parent, name, points, mat) {
 
 function makeCabShape() {
   const shape = new THREE.Shape();
-  // The profile is mapped to the longitudinal plane before being extruded across the cab.
   shape.moveTo(-1.48, 1.78);
-  shape.lineTo(-1.53, 2.08);
-  shape.lineTo(-1.15, 3.27);
-  shape.quadraticCurveTo(-1.08, 3.49, -0.82, 3.52);
-  shape.lineTo(0.72, 3.52);
-  shape.quadraticCurveTo(0.96, 3.49, 0.99, 3.25);
+  shape.lineTo(-1.54, 2.05);
+  shape.quadraticCurveTo(-1.57, 2.16, -1.52, 2.30);
+  shape.lineTo(-1.17, 3.27);
+  shape.quadraticCurveTo(-1.11, 3.49, -0.84, 3.53);
+  shape.lineTo(0.65, 3.53);
+  shape.quadraticCurveTo(0.98, 3.53, 1.00, 3.22);
   shape.lineTo(0.99, 1.82);
   shape.closePath();
   const geometry = new THREE.ExtrudeGeometry(shape, {
     depth: 2.24,
     bevelEnabled: true,
-    bevelSegments: 3,
+    bevelSegments: 5,
     steps: 1,
-    bevelSize: 0.055,
-    bevelThickness: 0.045,
-    curveSegments: 12,
+    bevelSize: 0.065,
+    bevelThickness: 0.05,
+    curveSegments: 20,
   });
   geometry.translate(0, 0, -1.12);
+  geometry.rotateY(Math.PI / 2);
+  return geometry;
+}
+
+function makeFenderGeometry() {
+  const outerRadius = 0.74;
+  const innerRadius = 0.60;
+  const shape = new THREE.Shape();
+  shape.moveTo(-outerRadius, 0);
+  shape.quadraticCurveTo(-outerRadius, outerRadius, 0, outerRadius);
+  shape.quadraticCurveTo(outerRadius, outerRadius, outerRadius, 0);
+  shape.lineTo(innerRadius, 0);
+  shape.quadraticCurveTo(innerRadius, innerRadius, 0, innerRadius);
+  shape.quadraticCurveTo(-innerRadius, innerRadius, -innerRadius, 0);
+  shape.closePath();
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.14,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize: 0.018,
+    bevelThickness: 0.018,
+    curveSegments: 16,
+  });
   geometry.rotateY(Math.PI / 2);
   return geometry;
 }
@@ -279,23 +303,19 @@ function buildCab(parent, mats) {
     box(cab, 'Convex spot mirror', [0.13, 0.16, 0.09],
       [side * 1.44, 2.81, 0.95], mats.trimDark);
 
-    // Long, pressed wheel arch flares over both front and tandem rear arches.
-    for (const axleZ of [1.30]) {
-      const arch = new THREE.Mesh(
-        new THREE.TorusGeometry(0.68, 0.075, 8, 36, Math.PI),
-        mats.paint,
-      );
-      arch.name = 'Pressed wheel-arch flare';
-      arch.rotation.y = Math.PI / 2;
-      arch.position.set(side * 1.15, 0.69, axleZ);
-      arch.castShadow = true;
-      arch.receiveShadow = true;
-      cab.add(arch);
-    }
-
     const sideMarker = addMesh(cab, new THREE.BoxGeometry(0.025, 0.08, 0.19),
       mats.amberLens, 'Side indicator repeater');
     sideMarker.position.set(side * 1.18, 1.97, 0.78);
+  }
+
+  // Pressed fender shells cover the tyre shoulders instead of using exposed arch hoops.
+  for (const side of [-1, 1]) {
+    const fender = addMesh(cab, makeFenderGeometry(), mats.paintPanel, 'Formed front wheel fender');
+    fender.position.set(side > 0 ? 1.19 : -1.33, 0.69, 1.30);
+    for (const zOffset of [-0.38, 0.38]) {
+      cylinderBetween(cab, 'Fender mounting fastener', [side * 1.31, 0.88, 1.30 + zOffset],
+        [side * 1.37, 0.88, 1.30 + zOffset], 0.025, mats.chrome, 0.025, 10);
+    }
   }
 
   // Sloped windscreen surround, two articulate wipers, and rain channels.
@@ -335,6 +355,10 @@ function buildCab(parent, mats) {
   for (let i = 0; i < 13; i += 1) {
     const y = 1.84 + i * 0.052;
     box(cab, 'Grille horizontal louvre', [1.48, 0.018, 0.032], [0, y, 1.609], mats.metal);
+  }
+  for (let i = 0; i < 17; i += 1) {
+    const x = -0.72 + i * 0.09;
+    box(cab, 'Grille vertical matrix bar', [0.012, 0.68, 0.025], [x, 2.16, 1.615], mats.trim);
   }
   box(cab, 'Central grille badge', [0.29, 0.36, 0.055], [0, 2.18, 1.63], mats.chrome);
   box(cab, 'Badge dark inset', [0.20, 0.27, 0.025], [0, 2.18, 1.663], mats.trimDark);
@@ -506,6 +530,7 @@ function buildPlough(parent, mats) {
   const half = bladeWidth * 0.5;
   const segments = 28;
   const rows = 8;
+  const planOffset = (x) => 0.48 * (1 - Math.abs(x) / half) + 0.04 * (1 - (x / half) ** 2);
   const frontPositions = [];
   const backPositions = [];
   const indices = [];
@@ -514,10 +539,9 @@ function buildPlough(parent, mats) {
     for (let i = 0; i <= segments; i += 1) {
       const u = i / segments;
       const x = (u - 0.5) * bladeWidth;
-      const curve = 0.38 * (1 - (x / half) ** 2);
       const sweep = 0.13 * Math.sin((u - 0.5) * Math.PI);
-      frontPositions.push(x, 0.12 + v * 1.05, 0.38 + curve + sweep + v * 0.08);
-      backPositions.push(x, 0.12 + v * 1.05, 0.28 + curve + sweep + v * 0.08);
+      frontPositions.push(x, 0.12 + v * 1.05, 0.38 + planOffset(x) + sweep + v * 0.08);
+      backPositions.push(x, 0.12 + v * 1.05, 0.28 + planOffset(x) + sweep + v * 0.08);
     }
   }
   for (let row = 0; row < rows; row += 1) {
@@ -560,7 +584,7 @@ function buildPlough(parent, mats) {
   wearPlates.castShadow = true;
   for (let i = 0; i < 11; i += 1) {
     const x = (i / 10 - 0.5) * bladeWidth;
-    const z = 0.81 - 0.38 * (x / half) ** 2;
+    const z = 0.38 + planOffset(x) + 0.13 * Math.sin((x / bladeWidth) * Math.PI) + 0.17 * 0.08;
     const angle = Math.atan((0.76 * x) / (half * half));
     const plate = new THREE.Object3D();
     plate.position.set(x, 0.30, z);
@@ -577,7 +601,7 @@ function buildPlough(parent, mats) {
   wearBolts.name = 'Mouldboard wear-strip fasteners';
   for (let i = 0; i < 11; i += 1) {
     const x = (i / 10 - 0.5) * bladeWidth;
-    const z = 0.845 - 0.38 * (x / half) ** 2;
+    const z = 0.38 + planOffset(x) + 0.13 * Math.sin((x / bladeWidth) * Math.PI) + 0.17 * 0.08 + 0.035;
     for (let row = 0; row < 2; row += 1) {
       const bolt = new THREE.Object3D();
       bolt.position.set(x, 0.25 + row * 0.10, z);
@@ -592,11 +616,13 @@ function buildPlough(parent, mats) {
   // Edge cutting strip and a top reinforcing tube follow the blade's horizontal curve.
   const edgeCurve = new THREE.CatmullRomCurve3(Array.from({ length: segments + 1 }, (_, i) => {
     const x = (i / segments - 0.5) * bladeWidth;
-    return new THREE.Vector3(x, 0.11, 0.76 - 0.38 * (x / half) ** 2);
+    const sweep = 0.13 * Math.sin((x / bladeWidth) * Math.PI);
+    return new THREE.Vector3(x, 0.11, 0.38 + planOffset(x) + sweep);
   }));
   const topCurve = new THREE.CatmullRomCurve3(Array.from({ length: segments + 1 }, (_, i) => {
     const x = (i / segments - 0.5) * bladeWidth;
-    return new THREE.Vector3(x, 1.18, 0.84 - 0.38 * (x / half) ** 2);
+    const sweep = 0.13 * Math.sin((x / bladeWidth) * Math.PI);
+    return new THREE.Vector3(x, 1.18, 0.46 + planOffset(x) + sweep);
   }));
   addMesh(plough, new THREE.TubeGeometry(edgeCurve, 64, 0.035, 8, false),
     mats.wear, 'Replaceable hardened cutting edge');
@@ -605,10 +631,11 @@ function buildPlough(parent, mats) {
 
   // Structural ribs, A-frame, pivot pins, lift rams and angle cylinders.
   for (const x of [-1.25, -0.65, 0, 0.65, 1.25]) {
-    const curve = 0.38 * (1 - (x / half) ** 2);
+    const curve = planOffset(x);
     cylinderBetween(plough, 'Mouldboard vertical reinforcement rib',
       [x, 0.20, 0.34 + curve], [x, 1.08, 0.43 + curve], 0.055, mats.ploughBack, 0.035, 10);
   }
+  box(plough, 'V-plough centre hinge plate', [0.20, 0.88, 0.10], [0, 0.64, 0.91], mats.metal);
   box(plough, 'Central drawframe crossbar', [1.74, 0.16, 0.20], [0, 0.73, -0.12], mats.metal);
   cylinderBetween(plough, 'A-frame left arm', [-0.90, 0.62, -0.15], [0, 0.61, -0.67], 0.09, mats.metal, 0.065);
   cylinderBetween(plough, 'A-frame right arm', [0.90, 0.62, -0.15], [0, 0.61, -0.67], 0.09, mats.metal, 0.065);
@@ -816,16 +843,8 @@ export function buildTruck() {
 
   for (const z of [-0.91, -2.05]) {
     for (const side of [-1, 1]) {
-      const arch = new THREE.Mesh(
-        new THREE.TorusGeometry(0.68, 0.075, 8, 36, Math.PI),
-        mats.trim,
-      );
-      arch.name = 'Rear axle mudguard arch';
-      arch.rotation.y = Math.PI / 2;
-      arch.position.set(side * 1.15, 0.69, z);
-      arch.castShadow = true;
-      arch.receiveShadow = true;
-      truck.add(arch);
+      const mudguard = addMesh(truck, makeFenderGeometry(), mats.trim, 'Formed rear axle mudguard');
+      mudguard.position.set(side > 0 ? 1.19 : -1.33, 0.69, z);
     }
   }
 
