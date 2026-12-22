@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#111820" />
+    <title>Nordic 6×6 · Winter Maintenance</title>
+  </head>
+  <body>
+    <main id="viewer">
+      <div id="canvas-host" aria-label="Interactive 3D winter maintenance truck model"></div>
+      <header class="brand">
+        <span class="eyebrow">NORDIC FLEET · 06×06</span>
+        <h1>Winter maintenance</h1>
+        <p>Heavy-duty snowplough · studio specification</p>
+      </header>
+      <nav class="view-controls" aria-label="Camera views">
+        <span class="control-label">CAMERA</span>
+        <button class="view-button active" data-view="three-quarter">Three-quarter</button>
+        <button class="view-button" data-view="front">Front</button>
+        <button class="view-button" data-view="side">Side</button>
+        <button class="view-button" data-view="rear">Rear</button>
+      </nav>
+      <div class="model-caption">
+        <span class="caption-dot"></span>
+        <span>6×6 ALL-WHEEL DRIVE</span>
+        <span class="caption-divider">/</span>
+        <span>HYDRAULIC V-PLOW</span>
+      </div>
+      <div class="orbit-hint">DRAG TO ORBIT <span>·</span> SCROLL TO ZOOM</div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
