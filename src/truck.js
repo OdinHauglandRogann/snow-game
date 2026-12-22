@@ -172,6 +172,50 @@ function makeCabShape() {
   return geometry;
 }
 
+function cabFrontSkinDepth(x, y, offset = 0) {
+  const v = (y - 1.80) / 1.49;
+  const crown = 0.075 * (1 - (x / 1.03) ** 2);
+  return 1.49 - v * 0.34 + crown + offset;
+}
+
+function cabWindshieldDepth(x, y, offset = 0) {
+  const v = (y - 2.30) / 0.97;
+  const crown = 0.045 * (1 - (x / 1.03) ** 2);
+  return 1.52 - v * 0.35 + crown + offset;
+}
+
+function makeWindshieldGeometry() {
+  const columns = 20;
+  const rows = 12;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  for (let row = 0; row <= rows; row += 1) {
+    const v = row / rows;
+    const y = 2.44 + v * 0.80;
+    const halfWidth = 0.91 - v * 0.18;
+    for (let column = 0; column <= columns; column += 1) {
+      const u = column / columns;
+      const x = (u - 0.5) * 2 * halfWidth;
+      positions.push(x, y, cabWindshieldDepth(x, y, 0.10));
+      uvs.push(u, v);
+    }
+  }
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const a = row * (columns + 1) + column;
+      const b = a + columns + 1;
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function makeFenderGeometry() {
   const outerRadius = 0.74;
   const innerRadius = 0.60;
@@ -205,12 +249,10 @@ function makeCabFrontSkin() {
   for (let row = 0; row <= rows; row += 1) {
     const v = row / rows;
     const y = 1.80 + v * 1.49;
-    const baseZ = 1.49 - v * 0.34;
     for (let column = 0; column <= columns; column += 1) {
       const u = column / columns;
       const x = (u - 0.5) * 2.0;
-      const crown = 0.075 * (1 - (x / 1.03) ** 2);
-      positions.push(x, y, baseZ + crown);
+      positions.push(x, y, cabFrontSkinDepth(x, y));
       uvs.push(u, v);
     }
   }
@@ -230,7 +272,7 @@ function makeCabFrontSkin() {
 }
 
 function sidePolygon(points, side, name, parent, mat) {
-  const mapped = points.map(([z, y]) => [side * 1.17, y, z]);
+  const mapped = points.map(([z, y]) => [side * 1.205, y, z]);
   const object = polygon(parent, name, side < 0 ? mapped.reverse() : mapped, mat);
   object.material.side = THREE.DoubleSide;
   return object;
@@ -245,19 +287,17 @@ function buildCab(parent, mats) {
 
   const windshield = material('#000305', 0.48, 0, {
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.96,
     side: THREE.DoubleSide,
-    envMapIntensity: 0.04,
+    envMapIntensity: 0.65,
   });
-  windshield.clearcoat = 0.08;
-  windshield.clearcoatRoughness = 0.35;
-  polygon(cab, 'Laminated panoramic windscreen', [
-    [-0.91, 2.44, 1.45], [0.91, 2.44, 1.45],
-    [0.73, 3.24, 1.26], [-0.73, 3.24, 1.26],
-  ], windshield);
+  windshield.roughness = 0.2;
+  windshield.clearcoat = 0.8;
+  windshield.clearcoatRoughness = 0.14;
+  addMesh(cab, makeWindshieldGeometry(), windshield, 'Crowned laminated panoramic windscreen');
   polygon(cab, 'Rear cab window', [
-    [-0.73, 2.52, -1.08], [0.73, 2.52, -1.08],
-    [0.73, 3.24, -1.08], [-0.73, 3.24, -1.08],
+    [-0.73, 2.52, -1.07], [0.73, 2.52, -1.07],
+    [0.73, 3.24, -1.07], [-0.73, 3.24, -1.07],
   ], windshield);
 
   for (const side of [-1, 1]) {
@@ -305,7 +345,7 @@ function buildCab(parent, mats) {
 
     const sideMarker = addMesh(cab, new THREE.BoxGeometry(0.025, 0.08, 0.19),
       mats.amberLens, 'Side indicator repeater');
-    sideMarker.position.set(side * 1.18, 1.97, 0.78);
+    sideMarker.position.set(side * 1.225, 1.97, 0.78);
   }
 
   // Pressed fender shells cover the tyre shoulders instead of using exposed arch hoops.
@@ -320,14 +360,18 @@ function buildCab(parent, mats) {
 
   // Sloped windscreen surround, two articulate wipers, and rain channels.
   for (const side of [-1, 1]) {
-    cylinderBetween(cab, 'Windscreen side gasket', [side * 0.91, 2.44, 1.45],
-      [side * 0.73, 3.24, 1.26], 0.035, mats.trimDark);
-    cylinderBetween(cab, 'Windscreen top gasket', [-0.73, 3.24, 1.26],
-      [0.73, 3.24, 1.26], 0.035, mats.trimDark);
-    cylinderBetween(cab, 'Windscreen wiper arm', [side * 0.13, 2.43, 1.47],
-      [side * 0.77, 2.47, 1.40], 0.014, mats.rubber);
-    cylinderBetween(cab, 'Windscreen wiper blade', [side * 0.77, 2.47, 1.40],
-      [side * 0.86, 2.51, 1.39], 0.022, mats.trimDark);
+    cylinderBetween(cab, 'Windscreen side gasket',
+      [side * 0.91, 2.44, cabWindshieldDepth(0.91, 2.44, 0.11)],
+      [side * 0.73, 3.24, cabWindshieldDepth(0.73, 3.24, 0.11)], 0.035, mats.trimDark);
+    cylinderBetween(cab, 'Windscreen top gasket',
+      [-0.73, 3.24, cabWindshieldDepth(-0.73, 3.24, 0.11)],
+      [0.73, 3.24, cabWindshieldDepth(0.73, 3.24, 0.11)], 0.035, mats.trimDark);
+    cylinderBetween(cab, 'Windscreen wiper arm',
+      [side * 0.13, 2.43, cabWindshieldDepth(0.13, 2.43, 0.11)],
+      [side * 0.77, 2.47, cabWindshieldDepth(0.77, 2.47, 0.11)], 0.014, mats.rubber);
+    cylinderBetween(cab, 'Windscreen wiper blade',
+      [side * 0.77, 2.47, cabWindshieldDepth(0.77, 2.47, 0.11)],
+      [side * 0.86, 2.51, cabWindshieldDepth(0.86, 2.51, 0.11)], 0.022, mats.trimDark);
   }
 
   // Interior fitted behind the glazing.
