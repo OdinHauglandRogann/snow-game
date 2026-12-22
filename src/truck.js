@@ -2,13 +2,22 @@ import * as THREE from 'three';
 
 const TAU = Math.PI * 2;
 
-function roughnessTexture(base = 205, variation = 38) {
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function roughnessTexture(base = 205, variation = 38, seed = 41) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const context = canvas.getContext('2d');
   const image = context.createImageData(128, 128);
+  const random = seededRandom(seed);
   for (let i = 0; i < image.data.length; i += 4) {
-    const value = THREE.MathUtils.clamp(base + (Math.random() - 0.5) * variation, 0, 255);
+    const value = THREE.MathUtils.clamp(base + (random() - 0.5) * variation, 0, 255);
     image.data[i] = image.data[i + 1] = image.data[i + 2] = value;
     image.data[i + 3] = 255;
   }
@@ -20,14 +29,15 @@ function roughnessTexture(base = 205, variation = 38) {
   return texture;
 }
 
-function detailNormalTexture(intensity = 9) {
+function detailNormalTexture(intensity = 9, seed = 83) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const context = canvas.getContext('2d');
   const image = context.createImageData(128, 128);
+  const random = seededRandom(seed);
   for (let i = 0; i < image.data.length; i += 4) {
-    image.data[i] = 128 + (Math.random() - 0.5) * intensity;
-    image.data[i + 1] = 128 + (Math.random() - 0.5) * intensity;
+    image.data[i] = 128 + (random() - 0.5) * intensity;
+    image.data[i + 1] = 128 + (random() - 0.5) * intensity;
     image.data[i + 2] = 250;
     image.data[i + 3] = 255;
   }
@@ -36,6 +46,44 @@ function detailNormalTexture(intensity = 9) {
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(3, 3);
   texture.colorSpace = THREE.NoColorSpace;
+  return texture;
+}
+
+function surfaceWearTexture(seed = 127, scratchCount = 100) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(canvas.width, canvas.height);
+  const random = seededRandom(seed);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const shade = 238 + Math.floor(random() * 18);
+    image.data[i] = image.data[i + 1] = image.data[i + 2] = shade;
+    image.data[i + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+  context.lineCap = 'round';
+  for (let i = 0; i < scratchCount; i += 1) {
+    const x = random() * canvas.width;
+    const y = random() * canvas.height;
+    const length = 3 + random() * 34;
+    context.strokeStyle = random() > 0.45 ? 'rgba(58,48,38,0.24)' : 'rgba(255,255,255,0.52)';
+    context.lineWidth = 0.35 + random() * 1.2;
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x + length, y + (random() - 0.5) * 2.5);
+    context.stroke();
+  }
+  for (let i = 0; i < 260; i += 1) {
+    const radius = 0.5 + random() * 3;
+    context.fillStyle = random() > 0.5 ? 'rgba(49,43,35,0.13)' : 'rgba(255,255,255,0.35)';
+    context.beginPath();
+    context.ellipse(random() * 512, random() * 512, radius, radius * (0.25 + random()), 0, 0, TAU);
+    context.fill();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 2);
+  texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
 
@@ -49,6 +97,7 @@ function material(color, roughness, metalness = 0, options = {}) {
     opacity: options.opacity ?? 1,
     envMapIntensity: options.envMapIntensity ?? 1,
   };
+  if (options.map) settings.map = options.map;
   if (options.roughnessMap) settings.roughnessMap = options.roughnessMap;
   if (options.normalMap) settings.normalMap = options.normalMap;
   if (options.emissive) settings.emissive = options.emissive;
@@ -123,6 +172,39 @@ function makeCabShape() {
   return geometry;
 }
 
+function makeCabFrontSkin() {
+  const columns = 28;
+  const rows = 18;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  for (let row = 0; row <= rows; row += 1) {
+    const v = row / rows;
+    const y = 1.80 + v * 1.49;
+    const baseZ = 1.49 - v * 0.34;
+    for (let column = 0; column <= columns; column += 1) {
+      const u = column / columns;
+      const x = (u - 0.5) * 2.0;
+      const crown = 0.075 * (1 - (x / 1.03) ** 2);
+      positions.push(x, y, baseZ + crown);
+      uvs.push(u, v);
+    }
+  }
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const a = row * (columns + 1) + column;
+      const b = a + columns + 1;
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function sidePolygon(points, side, name, parent, mat) {
   const mapped = points.map(([z, y]) => [side * 1.17, y, z]);
   const object = polygon(parent, name, side < 0 ? mapped.reverse() : mapped, mat);
@@ -134,6 +216,7 @@ function buildCab(parent, mats) {
   const cab = new THREE.Group();
   cab.name = 'Modular cab shell';
   addMesh(cab, makeCabShape(), mats.paint, 'Pressed cab shell');
+  addMesh(cab, makeCabFrontSkin(), mats.paint, 'Crowned pressed front cab panel');
   parent.add(cab);
 
   const windshield = material('#000305', 0.48, 0, {
@@ -145,8 +228,8 @@ function buildCab(parent, mats) {
   windshield.clearcoat = 0.08;
   windshield.clearcoatRoughness = 0.35;
   polygon(cab, 'Laminated panoramic windscreen', [
-    [-0.91, 2.44, 1.70], [0.91, 2.44, 1.70],
-    [0.73, 3.24, 1.45], [-0.73, 3.24, 1.45],
+    [-0.91, 2.44, 1.45], [0.91, 2.44, 1.45],
+    [0.73, 3.24, 1.26], [-0.73, 3.24, 1.26],
   ], windshield);
   polygon(cab, 'Rear cab window', [
     [-0.73, 2.52, -1.08], [0.73, 2.52, -1.08],
@@ -170,8 +253,14 @@ function buildCab(parent, mats) {
       [-0.18, 2.06], [0.06, 2.06], [0.06, 2.10], [-0.18, 2.10],
     ], side, 'Flush door handle', cab, mats.chrome);
     sidePolygon([
+      [-0.68, 1.84], [0.17, 1.84], [0.17, 2.50], [-0.68, 2.50],
+    ], side, 'Sculpted door skin panel', cab, mats.paintPanel);
+    sidePolygon([
       [-0.66, 2.52], [-0.63, 2.52], [-0.63, 3.19], [-0.66, 3.19],
     ], side, 'Door window seal', cab, mats.rubber);
+    for (const y of [1.95, 2.32]) {
+      box(cab, 'Door hinge', [0.045, 0.12, 0.085], [side * 1.19, y, -0.64], mats.metal);
+    }
 
     box(cab, 'Cab access step', [0.22, 0.09, 0.53], [side * 1.20, 1.72, 0.32], mats.metal);
     box(cab, 'Lower access step', [0.25, 0.08, 0.38], [side * 1.21, 1.48, 0.27], mats.metal);
@@ -185,6 +274,8 @@ function buildCab(parent, mats) {
       [side * 1.42, 2.97, 0.91], 0.027, mats.metal);
     box(cab, 'Heated mirror housing', [0.17, 0.36, 0.13],
       [side * 1.45, 3.06, 0.96], mats.trim, [0.10, 0, side * -0.08]);
+    box(cab, 'Mirror reflective insert', [0.018, 0.27, 0.085],
+      [side * 1.54, 3.06, 0.96], windshield);
     box(cab, 'Convex spot mirror', [0.13, 0.16, 0.09],
       [side * 1.44, 2.81, 0.95], mats.trimDark);
 
@@ -209,10 +300,14 @@ function buildCab(parent, mats) {
 
   // Sloped windscreen surround, two articulate wipers, and rain channels.
   for (const side of [-1, 1]) {
-    cylinderBetween(cab, 'Windscreen wiper arm', [side * 0.13, 2.43, 1.56],
-      [side * 0.77, 2.47, 1.36], 0.014, mats.rubber);
-    cylinderBetween(cab, 'Windscreen wiper blade', [side * 0.77, 2.47, 1.36],
-      [side * 0.86, 2.51, 1.35], 0.022, mats.trimDark);
+    cylinderBetween(cab, 'Windscreen side gasket', [side * 0.91, 2.44, 1.45],
+      [side * 0.73, 3.24, 1.26], 0.035, mats.trimDark);
+    cylinderBetween(cab, 'Windscreen top gasket', [-0.73, 3.24, 1.26],
+      [0.73, 3.24, 1.26], 0.035, mats.trimDark);
+    cylinderBetween(cab, 'Windscreen wiper arm', [side * 0.13, 2.43, 1.47],
+      [side * 0.77, 2.47, 1.40], 0.014, mats.rubber);
+    cylinderBetween(cab, 'Windscreen wiper blade', [side * 0.77, 2.47, 1.40],
+      [side * 0.86, 2.51, 1.39], 0.022, mats.trimDark);
   }
 
   // Interior fitted behind the glazing.
@@ -248,10 +343,23 @@ function buildCab(parent, mats) {
     const lamp = addMesh(cab, new THREE.BoxGeometry(0.39, 0.24, 0.11), mats.headlamp,
       'Multi-element LED headlight');
     lamp.position.set(side * 0.84, 1.82, 1.53);
+    for (const offset of [-0.09, 0.09]) {
+      const projector = new THREE.Mesh(new THREE.CylinderGeometry(0.063, 0.063, 0.025, 20), mats.whiteLens);
+      projector.name = 'LED projector optic';
+      projector.rotation.x = Math.PI / 2;
+      projector.position.set(side * 0.84 + offset, 1.82, 1.61);
+      projector.castShadow = true;
+      cab.add(projector);
+    }
     box(cab, 'Amber indicator lens', [0.10, 0.11, 0.12], [side * 1.08, 1.77, 1.54], mats.amberLens);
     box(cab, 'LED running light strip', [0.30, 0.028, 0.035], [side * 0.84, 1.67, 1.61], mats.whiteLens);
     box(cab, 'Bumper end cap', [0.30, 0.31, 0.48], [side * 1.17, 1.42, 1.25], mats.trim);
     box(cab, 'Bumper corner reflector', [0.13, 0.07, 0.035], [side * 1.17, 1.47, 1.50], mats.amberLens);
+    const fogLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.035, 18), mats.whiteLens);
+    fogLamp.name = 'Bumper fog lamp';
+    fogLamp.rotation.x = Math.PI / 2;
+    fogLamp.position.set(side * 0.52, 1.42, 1.60);
+    cab.add(fogLamp);
   }
   box(cab, 'Heavy front bumper', [2.28, 0.31, 0.39], [0, 1.42, 1.38], mats.trim);
   box(cab, 'Bumper steel top edge', [2.12, 0.045, 0.40], [0, 1.59, 1.39], mats.metal);
@@ -293,6 +401,16 @@ function buildWheel(parent, x, z, axleIndex, mats) {
     new THREE.Vector2(0.455, 0.215), new THREE.Vector2(0.365, 0.215),
   ];
   const tire = addMesh(spin, new THREE.LatheGeometry(tireProfile, 48), mats.tire, 'Deep-tread winter tyre');
+  for (const y of [-0.195, 0.195]) {
+    for (const radius of [0.424, 0.465]) {
+      const bead = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.009, 6, 48), mats.tread);
+      bead.name = 'Moulded tyre sidewall bead';
+      bead.rotation.x = Math.PI / 2;
+      bead.position.y = y;
+      bead.castShadow = true;
+      spin.add(bead);
+    }
+  }
 
   // Sculpted circumferential grooves provide a legible winter tread silhouette.
   const tread = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.068, 0.075), mats.tread, 36 * 3);
@@ -321,6 +439,28 @@ function buildWheel(parent, x, z, axleIndex, mats) {
   rim.position.x = x < 0 ? -0.105 : 0.105;
   wheelPivot.add(rim);
   const outerX = x < 0 ? -0.172 : 0.172;
+  const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.265, 0.265, 0.055, 40), mats.chassis);
+  rotor.name = 'Ventilated disc brake rotor';
+  rotor.rotation.z = Math.PI / 2;
+  rotor.position.x = x < 0 ? -0.045 : 0.045;
+  rotor.castShadow = true;
+  wheelPivot.add(rotor);
+  const spokes = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.035, 0.17, 0.045),
+    mats.metal,
+    10,
+  );
+  spokes.name = 'Alloy rim radial spokes';
+  spokes.castShadow = true;
+  for (let i = 0; i < 10; i += 1) {
+    const angle = (i / 10) * TAU;
+    const spoke = new THREE.Object3D();
+    spoke.position.set(outerX, Math.sin(angle) * 0.19, Math.cos(angle) * 0.19);
+    spoke.rotation.x = Math.PI / 2 - angle;
+    spoke.updateMatrix();
+    spokes.setMatrixAt(i, spoke.matrix);
+  }
+  wheelPivot.add(spokes);
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.12, 0.18, 24), mats.chrome);
   hub.name = 'Polished wheel hub';
   hub.rotation.z = Math.PI / 2;
@@ -348,6 +488,11 @@ function buildWheel(parent, x, z, axleIndex, mats) {
     studs.setMatrixAt(i, stud.matrix);
   }
   wheelPivot.add(studs);
+  const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.06, 8), mats.trimDark);
+  valve.name = 'Tyre inflation valve';
+  valve.position.set(outerX, 0.29, -0.04);
+  valve.rotation.z = Math.PI / 2;
+  wheelPivot.add(valve);
   return wheelPivot;
 }
 
@@ -395,6 +540,55 @@ function buildPlough(parent, mats) {
   backGeometry.computeVertexNormals();
   addMesh(plough, backGeometry, mats.ploughBack, 'Mouldboard reinforced backing');
 
+  for (const side of [-1, 1]) {
+    polygon(plough, 'Mouldboard formed end plate', [
+      [side * 1.63, 0.14, 0.40],
+      [side * 1.63, 1.10, 0.49],
+      [side * 1.52, 1.15, 0.82],
+      [side * 1.50, 0.14, 0.81],
+    ], mats.ploughBack);
+    cylinderBetween(plough, 'End plate rolled hem', [side * 1.62, 0.16, 0.42],
+      [side * 1.62, 1.08, 0.51], 0.025, mats.wear, 0.025, 8);
+  }
+
+  const wearPlates = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.29, 0.19, 0.045),
+    mats.wear,
+    11,
+  );
+  wearPlates.name = 'Replaceable mouldboard wear shoes';
+  wearPlates.castShadow = true;
+  for (let i = 0; i < 11; i += 1) {
+    const x = (i / 10 - 0.5) * bladeWidth;
+    const z = 0.81 - 0.38 * (x / half) ** 2;
+    const angle = Math.atan((0.76 * x) / (half * half));
+    const plate = new THREE.Object3D();
+    plate.position.set(x, 0.30, z);
+    plate.rotation.y = angle;
+    plate.updateMatrix();
+    wearPlates.setMatrixAt(i, plate.matrix);
+  }
+  plough.add(wearPlates);
+  const wearBolts = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.018, 0.018, 0.026, 8),
+    mats.chrome,
+    22,
+  );
+  wearBolts.name = 'Mouldboard wear-strip fasteners';
+  for (let i = 0; i < 11; i += 1) {
+    const x = (i / 10 - 0.5) * bladeWidth;
+    const z = 0.845 - 0.38 * (x / half) ** 2;
+    for (let row = 0; row < 2; row += 1) {
+      const bolt = new THREE.Object3D();
+      bolt.position.set(x, 0.25 + row * 0.10, z);
+      bolt.rotation.x = Math.PI / 2;
+      bolt.rotation.y = Math.atan((0.76 * x) / (half * half));
+      bolt.updateMatrix();
+      wearBolts.setMatrixAt(i * 2 + row, bolt.matrix);
+    }
+  }
+  plough.add(wearBolts);
+
   // Edge cutting strip and a top reinforcing tube follow the blade's horizontal curve.
   const edgeCurve = new THREE.CatmullRomCurve3(Array.from({ length: segments + 1 }, (_, i) => {
     const x = (i / segments - 0.5) * bladeWidth;
@@ -437,6 +631,17 @@ function buildPlough(parent, mats) {
     pin.rotation.z = Math.PI / 2;
     pin.position.set(side * 0.85, 0.66, -0.25);
     plough.add(pin);
+
+    const hoseCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.54, 0.56, -0.61),
+      new THREE.Vector3(side * 0.67, 0.82, -0.47),
+      new THREE.Vector3(side * 0.78, 0.97, -0.21),
+      new THREE.Vector3(side * 0.98, 1.13, 0.08),
+    ]);
+    addMesh(plough, new THREE.TubeGeometry(hoseCurve, 24, 0.018, 8, false),
+      mats.rubber, 'Braided hydraulic hose');
+    cylinderBetween(plough, 'Hydraulic hose coupling', [side * 0.96, 1.10, 0.03],
+      [side * 1.02, 1.17, 0.11], 0.033, mats.metal, 0.03, 10);
   }
   box(plough, 'Plough upper amber marker left', [0.12, 0.18, 0.08], [-1.52, 1.16, 0.57], mats.amberLens);
   box(plough, 'Plough upper amber marker right', [0.12, 0.18, 0.08], [1.52, 1.16, 0.57], mats.amberLens);
@@ -445,23 +650,40 @@ function buildPlough(parent, mats) {
 
 export function buildTruck() {
   const mats = {
-    paint: material('#c87320', 0.28, 0.72, {
-      roughnessMap: roughnessTexture(82, 26),
-      normalMap: detailNormalTexture(5),
+    paint: material('#c87320', 0.3, 0.65, {
+      map: surfaceWearTexture(213, 150),
+      roughnessMap: roughnessTexture(82, 26, 19),
+      normalMap: detailNormalTexture(5, 23),
+    }),
+    paintPanel: material('#ba681f', 0.34, 0.61, {
+      map: surfaceWearTexture(221, 80),
+      roughnessMap: roughnessTexture(92, 20, 27),
     }),
     trim: material('#252d32', 0.4, 0.26),
     trimDark: material('#11181c', 0.52, 0.18),
     rubber: material('#101316', 0.82),
     tire: material('#171a1c', 0.88, 0, {
-      roughnessMap: roughnessTexture(225, 22),
-      normalMap: detailNormalTexture(15),
+      map: surfaceWearTexture(323, 420),
+      roughnessMap: roughnessTexture(225, 22, 33),
+      normalMap: detailNormalTexture(15, 37),
     }),
     tread: material('#202326', 0.84),
     rim: material('#9da6aa', 0.27, 0.82),
-    metal: material('#59636a', 0.4, 0.76),
+    metal: material('#59636a', 0.4, 0.76, {
+      map: surfaceWearTexture(541, 180),
+      roughnessMap: roughnessTexture(148, 32, 71),
+      normalMap: detailNormalTexture(6, 73),
+    }),
     chrome: material('#c4cbcc', 0.19, 0.92),
-    chassis: material('#30383d', 0.55, 0.62),
-    tank: material('#737c80', 0.32, 0.82),
+    chassis: material('#30383d', 0.55, 0.62, {
+      roughnessMap: roughnessTexture(188, 26, 79),
+      normalMap: detailNormalTexture(10, 81),
+    }),
+    tank: material('#737c80', 0.32, 0.82, {
+      map: surfaceWearTexture(643, 130),
+      roughnessMap: roughnessTexture(118, 24, 89),
+      normalMap: detailNormalTexture(4, 91),
+    }),
     seat: material('#202729', 0.72, 0.02),
     interior: material('#292f31', 0.6, 0.12),
     screen: material('#243c42', 0.2, 0.35),
@@ -471,8 +693,12 @@ export function buildTruck() {
     amberLens: material('#e99524', 0.2, 0.25, { emissive: '#d66c13', emissiveIntensity: 0.18 }),
     redLens: material('#9e2520', 0.2, 0.18, { emissive: '#8f1009', emissiveIntensity: 0.2 }),
     beacon: material('#e58b1c', 0.18, 0.22, { emissive: '#db7615', emissiveIntensity: 0.28 }),
-    plough: material('#414b51', 0.34, 0.78, { normalMap: detailNormalTexture(8) }),
-    ploughBack: material('#333c41', 0.46, 0.74),
+    plough: material('#414b51', 0.34, 0.78, {
+      map: surfaceWearTexture(423, 230),
+      roughnessMap: roughnessTexture(104, 35, 44),
+      normalMap: detailNormalTexture(8, 47),
+    }),
+    ploughBack: material('#333c41', 0.46, 0.74, { roughnessMap: roughnessTexture(160, 30, 59) }),
     wear: material('#acb2b1', 0.27, 0.84),
     hydraulic: material('#22292d', 0.3, 0.66),
   };
@@ -482,7 +708,27 @@ export function buildTruck() {
   // Box-section ladder frame, crossmembers and three heavy axle/differential housings.
   for (const x of [-0.77, 0.77]) {
     box(truck, 'Ladder-frame chassis rail', [0.16, 0.25, 4.72], [x, 1.20, -0.40], mats.chassis);
+    box(truck, 'Ladder-frame upper flange', [0.23, 0.055, 4.55], [x, 1.355, -0.40], mats.metal);
+    box(truck, 'Ladder-frame lower flange', [0.23, 0.055, 4.55], [x, 1.045, -0.40], mats.metal);
   }
+  const railBolts = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.018, 0.018, 0.024, 8),
+    mats.chrome,
+    32,
+  );
+  railBolts.name = 'Chassis rail fastener rows';
+  railBolts.castShadow = true;
+  let railBoltIndex = 0;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 16; i += 1) {
+      const bolt = new THREE.Object3D();
+      bolt.position.set(side * 0.865, 1.20, -2.58 + i * 0.29);
+      bolt.rotation.z = Math.PI / 2;
+      bolt.updateMatrix();
+      railBolts.setMatrixAt(railBoltIndex++, bolt.matrix);
+    }
+  }
+  truck.add(railBolts);
   for (const z of [1.53, 0.68, -0.34, -1.16, -2.15, -2.72]) {
     box(truck, 'Chassis crossmember', [1.75, 0.15, 0.18], [0, 1.18, z], mats.metal);
   }
@@ -495,14 +741,60 @@ export function buildTruck() {
     diff.scale.set(1.05, 0.85, 1.0);
     diff.castShadow = true;
     truck.add(diff);
+    const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 24), mats.metal);
+    cover.name = `Differential inspection cover ${i + 1}`;
+    cover.rotation.x = Math.PI / 2;
+    cover.position.set(0, 0.69, z + 0.225);
+    cover.castShadow = true;
+    truck.add(cover);
+    const coverBolts = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.026, 8),
+      mats.chrome,
+      8,
+    );
+    coverBolts.name = 'Differential cover fasteners';
+    for (let boltIndex = 0; boltIndex < 8; boltIndex += 1) {
+      const angle = (boltIndex / 8) * TAU;
+      const bolt = new THREE.Object3D();
+      bolt.rotation.x = Math.PI / 2;
+      bolt.position.set(Math.sin(angle) * 0.145, 0.69 + Math.cos(angle) * 0.145, z + 0.26);
+      bolt.updateMatrix();
+      coverBolts.setMatrixAt(boltIndex, bolt.matrix);
+    }
+    truck.add(coverBolts);
     for (const side of [-1, 1]) {
       const wheel = buildWheel(truck, side * 1.10, z, i, mats);
       wheel.rotation.z = 0;
-      cylinderBetween(truck, 'Leaf spring pack', [side * 0.66, 0.80, z - 0.54],
-        [side * 0.66, 0.80, z + 0.54], 0.045, mats.metal, 0.045, 10);
+      for (let leaf = 0; leaf < 3; leaf += 1) {
+        const springY = 0.77 + leaf * 0.045;
+        const halfLength = 0.54 - leaf * 0.08;
+        cylinderBetween(truck, 'Layered leaf-spring pack', [side * 0.66, springY, z - halfLength],
+          [side * 0.66, springY, z + halfLength], 0.037 - leaf * 0.004,
+          mats.metal, 0.037 - leaf * 0.004, 10);
+      }
+      box(truck, 'Suspension bump stop', [0.18, 0.24, 0.22],
+        [side * 0.68, 1.04, z + 0.12], mats.rubber);
+      cylinderBetween(truck, 'Axle U-bolt clamp', [side * 0.66, 0.72, z - 0.08],
+        [side * 0.66, 1.02, z - 0.08], 0.018, mats.chrome, 0.018, 8);
       cylinderBetween(truck, 'Suspension damper', [side * 0.60, 0.72, z - 0.38],
         [side * 0.60, 1.15, z - 0.16], 0.042, mats.hydraulic, 0.036, 12);
+      const brakeHoseCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.74, 1.07, z - 0.28),
+        new THREE.Vector3(side * 0.91, 0.98, z - 0.12),
+        new THREE.Vector3(side * 1.02, 0.83, z + 0.03),
+        new THREE.Vector3(side * 1.08, 0.71, z + 0.16),
+      ]);
+      addMesh(truck, new THREE.TubeGeometry(brakeHoseCurve, 18, 0.014, 6, false),
+        mats.rubber, 'Flexible air-brake hose');
+      if (i === 0) {
+        cylinderBetween(truck, 'Steering knuckle arm', [side * 0.91, 0.76, z],
+          [side * 0.78, 0.78, z + 0.24], 0.045, mats.metal, 0.035, 12);
+      }
       wheel.userData.axle = i;
+    }
+    if (i === 0) {
+      cylinderBetween(truck, 'Front steering tie rod', [-0.92, 0.77, z + 0.24],
+        [0.92, 0.77, z + 0.24], 0.035, mats.metal, 0.035, 16);
     }
   });
 
@@ -510,6 +802,14 @@ export function buildTruck() {
   cylinderBetween(truck, 'Front prop shaft', [0, 0.88, 1.20], [0, 0.88, 0.13], 0.055, mats.metal);
   cylinderBetween(truck, 'Inter-axle prop shaft', [0, 0.88, -0.13], [0, 0.88, -0.78], 0.055, mats.metal);
   cylinderBetween(truck, 'Rear prop shaft', [0, 0.88, -1.12], [0, 0.88, -1.92], 0.055, mats.metal);
+  for (const z of [1.20, 0.13, -0.13, -0.78, -1.12, -1.92]) {
+    const joint = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), mats.metal);
+    joint.name = 'Prop-shaft universal joint';
+    joint.position.set(0, 0.88, z);
+    joint.scale.set(1.3, 0.75, 0.8);
+    joint.castShadow = true;
+    truck.add(joint);
+  }
   box(truck, 'Automatic transmission case', [0.47, 0.39, 0.86], [0, 0.96, 0.35], mats.chassis);
 
   buildCab(truck, mats);
